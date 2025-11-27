@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<title>Reader Social - Red Social de Lectores</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+    body {
+        margin: 0;
+        background: #f3f4f6;
+        font-family: Arial, sans-serif;
+    }
+    header {
+        background: #4f46e5;
+        color: white;
+        padding: 15px;
+        text-align: center;
+        font-size: 22px;
+        font-weight: bold;
+    }
+    .container {
+        max-width: 1100px;
+        margin: auto;
+        padding: 20px;
+        display: grid;
+        grid-template-columns: 300px 1fr;
+        gap: 20px;
+    }
+    .card {
+        background: white;
+        padding: 15px;
+        border-radius: 12px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        margin-bottom: 20px;
+    }
+    .user-select {
+        width: 100%;
+        padding: 8px;
+        border-radius: 8px;
+        border: 1px solid #ccc;
+    }
+    .btn {
+        padding: 8px 12px;
+        border-radius: 8px;
+        border: none;
+        cursor: pointer;
+        font-size: 14px;
+    }
+    .btn-primary {
+        background: #4f46e5;
+        color: white;
+    }
+    .btn-danger {
+        background: #dc2626;
+        color: white;
+    }
+    .post {
+        border-bottom: 1px solid #eee;
+        padding-bottom: 15px;
+        margin-bottom: 15px;
+    }
+    .post-author {
+        font-weight: bold;
+        color: #374151;
+    }
+    .post-text {
+        margin-top: 8px;
+    }
+    .reaction-btn, .comment-btn {
+        padding: 5px 10px;
+        font-size: 12px;
+        margin-right: 5px;
+        border-radius: 5px;
+        background: #e5e7eb;
+        border: none;
+        cursor: pointer;
+    }
+    .comment-box {
+        margin-top: 10px;
+        padding-left: 10px;
+        border-left: 3px solid #ddd;
+    }
+    .notif {
+        padding: 8px;
+        background: #eef2ff;
+        border-radius: 6px;
+        margin-bottom: 5px;
+        font-size: 13px;
+    }
+</style>
+
+</head>
+<body>
+
+<header>📚 Reader Social – Red Social de Lectores</header>
+
+<div class="container">
+
+    <!-- ========== PANEL IZQUIERDO (USUARIO Y NOTIFS) ========== -->
+    <div>
+        <div class="card">
+            <h3>Usuario actual</h3>
+            <select id="currentUser" class="user-select"></select>
+        </div>
+
+        <div class="card">
+            <h3>Notificaciones</h3>
+            <div id="notifList"></div>
+            <button class="btn btn-primary" onclick="clearNotifications()">Marcar como leídas</button>
+        </div>
+
+        <div class="card">
+            <h3>Crear usuario</h3>
+            <input id="newName" placeholder="Nombre" class="user-select"><br><br>
+            <input id="newBio" placeholder="Bio" class="user-select"><br><br>
+            <button class="btn btn-primary" onclick="createUser()">Crear</button>
+        </div>
+    </div>
+
+    <!-- ========== PANEL DERECHO (PUBLICACIONES) ========== -->
+    <div>
+
+        <div class="card">
+            <h3>Crear publicación</h3>
+            <textarea id="postText" class="user-select" placeholder="¿Qué estás leyendo?"></textarea><br><br>
+            <input id="postImg" class="user-select" placeholder="URL de imagen (opcional)"><br><br>
+            <button class="btn btn-primary" onclick="createPost()">Publicar</button>
+        </div>
+
+        <div class="card">
+            <h3>Buscar</h3>
+            <input id="searchText" class="user-select" onkeyup="renderPosts()" placeholder="Buscar texto...">
+        </div>
+
+        <div class="card">
+            <h2>📖 Feed</h2>
+            <div id="feed"></div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+/* ======================================================================================
+   SISTEMA (SIMULACIÓN) - FUNCIONA COMPLETO DESDE LOCALSTORAGE
+   ====================================================================================== */
+
+let usuarios = JSON.parse(localStorage.getItem("usuarios")) || [
+    { id: 1, nombre: "Ana Lectora", bio: "Amo novelas históricas", amigos: [2,3] },
+    { id: 2, nombre: "Luis Lector", bio: "Fan de la ciencia ficción", amigos: [1] },
+    { id: 3, nombre: "Marta Bookworm", bio: "Reseñadora amateur", amigos: [1] }
+];
+
+let posts = JSON.parse(localStorage.getItem("posts")) || [
+    { id: 1, autorId: 1, texto: "Releyendo 'Cien años de soledad'. Maravilloso.", img: null, reacciones:{}, comentarios:[] },
+    { id: 2, autorId: 2, texto: "Acabo de terminar Dune, recomendable.", img: null, reacciones:{}, comentarios:[] },
+];
+
+let notifs = JSON.parse(localStorage.getItem("notifs")) || {1:[],2:[],3:[]};
+
+let currentUser = 1;
+
+
+/* ======================================================================================
+   GUARDAR CAMBIOS
+   ====================================================================================== */
+function save() {
+    localStorage.setItem("usuarios", JSON.stringify(usuarios));
+    localStorage.setItem("posts", JSON.stringify(posts));
+    localStorage.setItem("notifs", JSON.stringify(notifs));
+}
+
+
+/* ======================================================================================
+   RENDER USUARIO ACTUAL
+   ====================================================================================== */
+function renderUsers() {
+    const sel = document.getElementById("currentUser");
+    sel.innerHTML = "";
+    usuarios.forEach(u=>{
+        sel.innerHTML += `<option value="${u.id}">${u.nombre}</option>`;
+    });
+    sel.value = currentUser;
+}
+document.getElementById("currentUser").onchange = (e)=>{
+    currentUser = Number(e.target.value);
+    renderNotifications();
+};
+
+
+/* ======================================================================================
+   NOTIFICACIONES
+   ====================================================================================== */
+function renderNotifications() {
+    const div = document.getElementById("notifList");
+    div.innerHTML = "";
+
+    if (!notifs[currentUser] || notifs[currentUser].length === 0) {
+        div.innerHTML = "<p>No hay notificaciones.</p>";
+        return;
+    }
+
+    notifs[currentUser].forEach(n=>{
+        div.innerHTML += `<div class="notif">${n}</div>`;
+    });
+}
+
+function clearNotifications() {
+    notifs[currentUser] = [];
+    save();
+    renderNotifications();
+}
+
+
+/* ======================================================================================
+   CREAR USUARIO
+   ====================================================================================== */
+function createUser() {
+    const name = document.getElementById("newName").value.trim();
+    const bio = document.getElementById("newBio").value.trim();
+    if (!name) return alert("Escribe un nombre");
+
+    const newUser = {
+        id: usuarios.length ? Math.max(...usuarios.map(u=>u.id)) + 1 : 1,
+        nombre: name,
+        bio,
+        amigos: []
+    };
+
+    usuarios.push(newUser);
+    notifs[newUser.id] = [];
+    save();
+    renderUsers();
+
+    document.getElementById("newName").value = "";
+    document.getElementById("newBio").value = "";
+}
+
+
+/* ======================================================================================
+   CREAR PUBLICACIÓN
+   ====================================================================================== */
+function createPost() {
+    const txt = document.getElementById("postText").value.trim();
+    const img = document.getElementById("postImg").value.trim() || null;
+    if (!txt) return alert("Escribe algo");
+
+    const p = {
+        id: posts.length ? Math.max(...posts.map(x=>x.id)) + 1 : 1,
+        autorId: currentUser,
+        texto: txt,
+        img,
+        reacciones:{},
+        comentarios:[]
+    };
+
+    posts.unshift(p);
+
+    // Notificar amigos
+    const author = usuarios.find(u=>u.id===currentUser);
+    author.amigos.forEach(a=>{
+        notifs[a].unshift(`${author.nombre} publicó: ${txt}`);
+    });
+
+    save();
+    renderPosts();
+
+    document.getElementById("postText").value = "";
+    document.getElementById("postImg").value = "";
+}
+
+
+/* ======================================================================================
+   REACCIONAR
+   ====================================================================================== */
+function reaccionar(postId, tipo) {
+    posts = posts.map(p=>{
+        if (p.id !== postId) return p;
+
+        p.reacciones[tipo] = (p.reacciones[tipo] || 0) + 1;
+
+        // Notificar autor
+        const autor = usuarios.find(u=>u.id===p.autorId);
+        const user = usuarios.find(u=>u.id===currentUser);
+        notifs[p.autorId].unshift(`${user.nombre} reaccionó '${tipo}' a tu publicación`);
+
+        return p;
+    });
+
+    save();
+    renderPosts();
+}
+
+/* ======================================================================================
+   COMENTAR
+   ====================================================================================== */
+function comentar(postId) {
+    const texto = prompt("Escribe tu comentario:");
+    if (!texto) return;
+
+    posts = posts.map(p=>{
+        if (p.id !== postId) return p;
+
+        p.comentarios.push({
+            autorId: currentUser,
+            texto
+        });
+
+        const autor = usuarios.find(u=>u.id===currentUser);
+        notifs[p.autorId].unshift(`${autor.nombre} comentó tu publicación`);
+
+        return p;
+    });
+
+    save();
+    renderPosts();
+}
+
+
+/* ======================================================================================
+   MOSTRAR POST
+   ====================================================================================== */
+function renderPosts() {
+    const feed = document.getElementById("feed");
+    const search = document.getElementById("searchText").value.toLowerCase();
+
+    feed.innerHTML = "";
+
+    posts
+    .filter(p => p.texto.toLowerCase().includes(search))
+    .forEach(p=>{
+        const autor = usuarios.find(u=>u.id===p.autorId);
+
+        feed.innerHTML += `
+            <div class="post">
+                <div class="post-author">${autor.nombre}</div>
+                <div class="post-text">${p.texto}</div>
+                ${p.img ? `<img src="${p.img}" style="max-width:100%;margin-top:10px;border-radius:8px">` : ""}
+
+                <div style="margin-top:10px;">
+                    <button class="reaction-btn" onclick="reaccionar(${p.id}, 'like')">👍 ${p.reacciones.like||0}</button>
+                    <button class="reaction-btn" onclick="reaccionar(${p.id}, 'love')">❤️ ${p.reacciones.love||0}</button>
+                    <button class="comment-btn" onclick="comentar(${p.id})">💬 Comentar</button>
+                </div>
+
+                <div>
+                    ${p.comentarios.map(c=>{
+                        const u = usuarios.find(x=>x.id===c.autorId);
+                        return `<div class="comment-box"><b>${u.nombre}:</b> ${c.texto}</div>`;
+                    }).join("")}
+                </div>
+            </div>
+        `;
+    });
+}
+
+
+/* ======================================================================================
+   INICIO
+   ====================================================================================== */
+renderUsers();
+renderNotifications();
+renderPosts();
+
+</script>
+
+</body>
+</html>
